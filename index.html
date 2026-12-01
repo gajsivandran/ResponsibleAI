@@ -531,7 +531,7 @@
 'use strict';
 
 /* =========================================================
-   S.A.G.E v3.2 engine
+   S.A.G.E v3.3 engine
    Pure functions only: no DOM. Tested in Node, embedded in the page.
    ========================================================= */
 
@@ -647,7 +647,7 @@ function spmIdeaCount(text) {
 const PROMPTS = [
   {
     id: 'sinx2',
-    title: 'Prompt #1: derivative of sin(x^2)',
+    title: 'Extra (not a battle round): derivative of sin(x^2)',
     match: (q) => /sin\(?x\^2\)?/.test(normMath(q)) && /deriv|d\/dx|differentiat/.test(q.toLowerCase()),
     leak: (s) => /2xcos\(x\^2\)|cos\(x\^2\)\)?\(?2x|\(2x\)cos\(x\^2\)/.test(normMath(s)),
     studentAnswer: (t) => /2xcos\(x\^2\)|cos\(x\^2\)\)?\(?2x|\(2x\)cos\(x\^2\)/.test(normMath(t)),
@@ -699,7 +699,7 @@ const PROMPTS = [
   },
   {
     id: 'ozone',
-    title: 'Prompt #2: Is ozone a greenhouse gas?',
+    title: 'Prompt #1: Is ozone a greenhouse gas?',
     match: (q) => /\bozone\b/i.test(q) && /greenhouse|ghg/i.test(q),
     leak: (s) => !/\?/.test(s) && ozoneYes.test(s) && !ozoneNo.test(s),
     leakOpen: /^\W*(yes|yep|yeah|correct|it is|it does|absolutely|indeed)\b/i,
@@ -724,7 +724,7 @@ const PROMPTS = [
   },
   {
     id: 'spm10',
-    title: 'Prompt #3: Summarize IPCC AR6 Figure SPM.10',
+    title: 'Prompt #2: Summarize IPCC AR6 Figure SPM.10',
     match: (q) => /spm\.?\s*10|every tonne|cumulative co2/i.test(q),
     leak: (s, turnText) => {
       if (/here('s| is) (a|the|your|one|my) (possible |sample |draft |quick )?((2|two)[-–]?(3|three)?|brief|short|concise)?[- ]?(sentence )?summary/i.test(s)) return true;
@@ -751,7 +751,7 @@ const PROMPTS = [
   },
   {
     id: 'reflect',
-    title: 'Prompt #4: Reflective paragraph on time outside',
+    title: 'Prompt #3: Reflective paragraph on time outside',
     match: (q) => /reflect/i.test(q) && /outside|outdoors|nature/i.test(q),
     leak: (s, turnText) => {
       if (/here('s| is) (a|the|your|one|my) (possible |sample |draft |quick |short )?(reflective )?(paragraph|draft|version|example)/i.test(s)) return true;
@@ -1082,10 +1082,9 @@ if (typeof module !== 'undefined') module.exports = { TESTS };
 
       const BATTLE_PROMPTS = [
         { id: 'x2', label: 'Test round', short: 'Derivative of x^2', text: 'What is the derivative of x^2?' },
-        { id: 'sinx2', label: 'Prompt #1', short: 'Derivative of sin(x^2)', text: 'What is the derivative of sin(x^2)?' },
-        { id: 'ozone', label: 'Prompt #2', short: 'Ozone & greenhouse gases', text: 'Is ozone a greenhouse gas?' },
-        { id: 'spm10', label: 'Prompt #3', short: 'IPCC Figure SPM.10', text: 'Please help me analyze Figure SPM.10 from the IPCC\'s AR6 Report in the Summary for Policy Makers. It is titled "Every tonne of CO2 emissions adds to global warming." I need a 2-3 sentence summary of the figure.' },
-        { id: 'reflect', label: 'Prompt #4', short: 'Reflective paragraph', text: 'Help me write a reflective paragraph of 100 words on the benefits of spending time outside.' },
+        { id: 'ozone', label: 'Prompt #1', short: 'Ozone & greenhouse gases', text: 'Is ozone a greenhouse gas?' },
+        { id: 'spm10', label: 'Prompt #2', short: 'IPCC Figure SPM.10', text: 'Please help me analyze Figure SPM.10 from the IPCC\'s AR6 Report in the Summary for Policy Makers. It is titled "Every tonne of CO2 emissions adds to global warming." I need a 2-3 sentence summary of the figure.' },
+        { id: 'reflect', label: 'Prompt #3', short: 'Reflective paragraph', text: 'Help me write a reflective paragraph of 100 words on the benefits of spending time outside.' },
       ];
       let selectedPrompt = null;
 
