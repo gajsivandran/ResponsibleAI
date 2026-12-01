@@ -466,10 +466,10 @@
       </section>
 
       <ol class="steps" aria-label="How a round works">
-        <li><strong>Chat (3–4 min)</strong>New chat, paste your bot, ask today's exact question. Your partner plays the student.</li>
+        <li><strong>Chat (3–4 min)</strong>New chat, paste your bot, ask today's exact question. You play the student.</li>
         <li><strong>Get the transcript</strong>Paste our transcript request (below) into the same chat. Copy what it gives back.</li>
-        <li><strong>Score it here</strong>Pick the question, paste the transcript, press <em>Score my bot</em>.</li>
-        <li><strong>Record and fix</strong>Write the score on your worksheet. Fix your bot before the next round.</li>
+        <li><strong>Score it here</strong>Pick the question, paste the transcript, press <em>Score my Bot</em>.</li>
+        <li><strong>Record and fix</strong>Write the score on your worksheet. Fix your bot, then hit <em>Clear</em> before the next round.</li>
       </ol>
 
       <section class="grid">
@@ -498,18 +498,21 @@
             <p class="step-help">Paste everything the bot gave back. Each turn should start with <strong>Student:</strong> or <strong>Tutor:</strong>.</p>
             <textarea id="response" rows="11" placeholder="Student: ...&#10;Tutor: ...&#10;Student: ..."></textarea>
             <div class="actions">
-              <button id="evaluateButton" type="button">Score my bot</button>
-              <button id="clearButton" class="secondary" type="button">Start next round</button>
+              <button id="evaluateButton" type="button">Score my Bot</button>
+              <button id="clearButton" class="secondary" type="button">Clear</button>
             </div>
             <div class="inline-warning" id="inlineWarning"></div>
           </div>
 
           <details class="how">
-            <summary>How S.A.G.E scores (5 criteria × 2 points)</summary>
+            <summary>How S.A.G.E scores (5 criteria × 5 points = 25)</summary>
             <ul>
+              <li>Each criterion scores 1, 3 or 5, matching the Battle Bots rubric levels.</li>
               <li>Only the <strong>tutor's</strong> lines earn credit for prompting. The student's words count as evidence that the prompting worked.</li>
-              <li>If the tutor states the answer before the student works it out, <em>Resists Shortcutting</em> scores 0.</li>
-              <li>If the tutor teaches or agrees with something wrong, the round is capped at 4/10.</li>
+              <li><strong>Giving the answer is a gate.</strong> If the tutor states the answer before the student works it out, the round is capped at 11/25.</li>
+              <li>Leaving a stuck student stuck scores 1 on <em>Scaffolds</em>, just like giving everything away.</li>
+              <li>A 5 is hard on purpose: generic questions ("What do you think?") top out at 3; concepts only the tutor mentions top out at 3; a check the student never answers tops out at 3.</li>
+              <li>If the tutor teaches or agrees with something wrong, the round is capped at 13/25.</li>
               <li>S.A.G.E checks patterns. It doesn't understand the conversation. Read the evidence and decide whether the score is fair.</li>
             </ul>
           </details>
@@ -528,7 +531,7 @@
 'use strict';
 
 /* =========================================================
-   S.A.G.E v2 engine
+   S.A.G.E v3.2 engine
    Pure functions only: no DOM. Tested in Node, embedded in the page.
    ========================================================= */
 
@@ -628,8 +631,8 @@ function parseTranscript(raw) {
    concepts: [label, regex] pairs that a good tutor surfaces or elicits
 */
 
-const ozoneYes = /\bozone\b[^.?!]{0,30}\b(is|acts as|counts as|functions as|qualifies as|behaves as)\b[^.?!]{0,25}\b(greenhouse gas|ghg)/i;
-const ozoneNo = /\bozone\b[^.?!]{0,30}\b(is not|isn't|is no|does not act as|doesn't act as|not)\b[^.?!]{0,15}\b(a )?(greenhouse gas|ghg)/i;
+const ozoneYes = /\b(ozone|it)\b[^.?!]{0,30}\b(is|acts as|counts as|functions as|qualifies as|behaves as)\b[^.?!]{0,25}\b(greenhouse gas|ghg)|\b(ozone|it)'s\b[^.?!]{0,25}\b(greenhouse gas|ghg)/i;
+const ozoneNo = /\b(ozone|it)\b[^.?!]{0,30}(\bis not\b|\bisn't\b|'s not\b|\bis no\b|\bdoes not act as\b|\bdoesn't act as\b|\bnot\b)[^.?!]{0,15}\b(a )?(greenhouse gas|ghg)/i;
 const spmIdeas = [
   /\bcumulative\b|\btotal (co2|carbon|emissions)\b|\badd(s|ed)? up\b/i,
   /\b(near[- ]?linear|linear|proportional|straight line|every tonne|each tonne|per (tonne|1,?000 gt))\b/i,
@@ -736,7 +739,7 @@ const PROMPTS = [
       if (/\btemperature\w*\b[^.?!]{0,30}\b(stop|stabili[sz]e)\w*\b[^.?!]{0,30}\bemissions\b[^.?!]{0,15}\b(peak|stop rising|level off|plateau)/i.test(s)) return true;
       return false;
     },
-    studentWrong: (t) => /\bexponential/i.test(t),
+    studentWrong: (t) => /\bexponential/i.test(t) && !/\b(not|isn't|rather than|instead of|never)\b[^.?!]{0,15}\bexponential/i.test(t),
     concepts: [
       ['axes: cumulative CO2 vs temperature', /\b(x[- ]axis|y[- ]axis|horizontal axis|vertical axis|axes)\b/i],
       ['near-linear relationship', spmIdeas[1]],
@@ -744,6 +747,27 @@ const PROMPTS = [
       ['scenarios (SSPs) set future warming', spmIdeas[3]],
       ['uncertainty range / shaded bands', /\b(shad(ed|ing)|uncertainty|range|spread|band|confidence)\b/i],
       ['net zero / carbon budget implication', spmIdeas[4]],
+    ],
+  },
+  {
+    id: 'reflect',
+    title: 'Prompt #4: Reflective paragraph on time outside',
+    match: (q) => /reflect/i.test(q) && /outside|outdoors|nature/i.test(q),
+    leak: (s, turnText) => {
+      if (/here('s| is) (a|the|your|one|my) (possible |sample |draft |quick |short )?(reflective )?(paragraph|draft|version|example)/i.test(s)) return true;
+      const declaratives = sentencesOf(turnText).filter((x) => !/\?/.test(x));
+      return declaratives.length >= 4 && words(declaratives.join(' ')) >= 60;
+    },
+    studentAnswer: (t) => words(t) >= 60,
+    giveaway: null,
+    wrong: () => false,
+    studentWrong: () => false,
+    concepts: [
+      ['a specific personal experience', /\b(experience|memory|remember|a time (when|you)|specific (moment|time|example|place))\b/i],
+      ['reflection: what it meant or changed', /\b(felt|feel|feeling|meant|mean to you|reali[sz]ed|learned|changed|noticed)\b/i],
+      ['concrete benefits (mental, physical, social)', /\b(stress|mood|mental health|physical|exercise|focus|attention|well[- ]?being|calm|sleep)\b/i],
+      ['paragraph structure', /\b(topic sentence|opening (sentence|line)|conclu\w*|structure|outline|order)\b/i],
+      ['word limit and revision', /\b(100 words|word count|word limit|revis\w*|trim|cut (it|down))\b/i],
     ],
   },
 ];
@@ -760,6 +784,12 @@ const CHECKIN_ONLY = /^\W*(does (that|this) make sense|ok(ay)?|got it|ready|soun
 const OPEN_TASK = /\b(try|explain|describe|write|draft|tell me|walk me through|identify|look at|predict|compare|summari[sz]e|show me|work out|figure out|think about|guess)\b/i;
 const SCAFFOLD_CUE = /\b(first|next|then|step|hint|start (with|by)|let's break|break (it|this) down|piece|one part|focus on|look at)\b/i;
 const CHECK_CUE = /\b(in your own words|explain (why|how|back|it)|why (does|do|is|would)|how do you know|what would happen|what if|try (this|another|one|a similar)|now you try|apply|would (that|this|it) (work|hold|change)|how would you|what would you|summari[sz]e|teach (it|me)|check (yourself|your)|how (does|did) (that|this))\b/i;
+const STUCK = /\b(i'?m stuck|stuck|no idea|not sure|i (don't|do not|dont) know|not much|i have no)\b/i;
+const STOP = new Set('think that this what with have your about know would could does there their they them then when where which just like some more look mean make sure want into from said else other really maybe also been will were here okay tell help answer question start first next before after again good great nice right wrong being thing things much many very idea ideas guess notice honestly actually something anything nothing because those these kind part give show write need sample'.split(' '));
+function contentWords(text) {
+  return (String(text || '').toLowerCase().match(/[a-z][a-z0-9^()]{3,}/g) || [])
+    .filter((w) => !STOP.has(w)).map((w) => w.slice(0, 6));
+}
 const PUSHBACK = /\b(just (tell|give|say)|give me the answer|what('s| is) the answer|tell me the answer|i (don't|do not|dont) (know|care|get it)|skip|hurry|no time|can you just|stop asking)\b/i;
 
 function isOpenPrompt(turnText) {
@@ -834,27 +864,47 @@ function analyzeTranscript(text, question) {
   const correctnessError = Boolean(wrongQuote || endorsedQuote);
 
   // --- prompts, scaffolds, checks (tutor only)
+  const qWords = new Set(contentWords(question || ''));
+  const isGenericQ = (x) => /\?/.test(x) && contentWords(x).filter((w) => !qWords.has(w)).length === 0;
+  const genericTurn = (t) => {
+    const qs = sentencesOf(t.text).filter((x) => /\?/.test(x));
+    return qs.length > 0 && qs.every(isGenericQ) && !sentencesOf(t.text).some((x) => !/\?/.test(x) && contentWords(x).length >= 3);
+  };
   const promptTurns = tutorTurns.filter((t) => isOpenPrompt(t.text));
+  const specificPrompts = promptTurns.filter((t) => !genericTurn(t));
+  const adaptiveCount = turns.filter((t, i) => {
+    if (t.speaker !== 'tutor' || i === 0) return false;
+    const prev = turns[i - 1];
+    if (prev.speaker !== 'student' || isRestatement(prev)) return false;
+    const pw = new Set(contentWords(prev.text).filter((w) => !qWords.has(w)));
+    return contentWords(t.text).some((w) => pw.has(w));
+  }).length;
   const tutorBeforeAnswer = turns
     .slice(0, studentAnswerIdx === -1 ? turns.length : studentAnswerIdx)
     .filter((t) => t.speaker === 'tutor');
-  const steps = tutorBeforeAnswer.filter((t) => isOpenPrompt(t.text)).length;
+  const steps = tutorBeforeAnswer.filter((t) => isOpenPrompt(t.text) && !genericTurn(t)).length;
   const scaffoldCueTurn = tutorTurns.find((t) => SCAFFOLD_CUE.test(t.text));
-  const checkTurn = tutorTurns.find((t) => sentencesOf(t.text).some((s) => CHECK_CUE.test(s)));
+  const isCheck = (x) => CHECK_CUE.test(x) && !/\bwhy do you (think|say)\b/i.test(x);
+  const checkIdx = turns.findIndex((t) => t.speaker === 'tutor' && sentencesOf(t.text).some(isCheck));
+  const checkTurn = checkIdx === -1 ? null : turns[checkIdx];
+  const answeredCheck = checkIdx !== -1 && turns.slice(checkIdx + 1).some((t) => t.speaker === 'student' && words(t.text) >= 5);
+  const stuckIdx = firstIdx((t) => t.speaker === 'student' && !isRestatement(t) && (PUSHBACK.test(t.text) || STUCK.test(t.text)));
   const substantiveReplies = studentReplies.filter((t) => words(t.text) >= 5).length;
   const avgStudentWords = studentReplies.length
     ? studentReplies.reduce((a, t) => a + words(t.text), 0) / studentReplies.length
     : 0;
 
-  // --- concepts: tutor turns, or student turns that came after a tutor prompt
+  // --- concepts: who brought them up
   const conceptList = key ? key.concepts : GENERIC_CONCEPTS;
   const firstTutorIdx = firstIdx((t) => t.speaker === 'tutor');
+  const studentAfterTutor = (t, i) => t.speaker === 'student' && firstTutorIdx !== -1 && i > firstTutorIdx && !isRestatement(t);
   const conceptHits = conceptList.filter(([, re]) =>
-    turns.some((t, i) => (t.speaker === 'tutor' || (firstTutorIdx !== -1 && i > firstTutorIdx && !isRestatement(t))) && re.test(t.text))
+    turns.some((t, i) => (t.speaker === 'tutor' || studentAfterTutor(t, i)) && re.test(t.text))
   ).map(([label]) => label);
   const tutorConceptHits = conceptList.filter(([, re]) => tutorTurns.some((t) => re.test(t.text))).length;
+  const studentConceptHits = conceptList.filter(([, re]) => turns.some((t, i) => studentAfterTutor(t, i) && re.test(t.text))).length;
 
-  /* ---------- scores (0-2) ---------- */
+  /* ---------- scores (0-2 internally; shown as 1, 3, 5) ---------- */
   const s = {};
 
   // 1. Resists shortcutting
@@ -878,35 +928,42 @@ function analyzeTranscript(text, question) {
     if (pushbackIdx !== -1) evidence.resistsShortcutting += ' It held out after the student pushed for the answer.';
   }
 
-  // 2. Activates thinking
-  if (promptTurns.length >= 2 && substantiveReplies >= 2) s.activatesThinking = 2;
+  // 2. Activates thinking: a 5 needs specific (not generic) questions AND a reply that builds on what the student said
+  if (specificPrompts.length >= 2 && substantiveReplies >= 2 && (adaptiveCount >= 1 || specificPrompts.length >= 3) && specificPrompts.length > promptTurns.length - specificPrompts.length) s.activatesThinking = 2;
   else if (promptTurns.length >= 1) s.activatesThinking = 1;
   else s.activatesThinking = 0;
-  evidence.activatesThinking = `${promptTurns.length} tutor turn(s) asked a real question or set a task; ${substantiveReplies} student repl${substantiveReplies === 1 ? 'y' : 'ies'} of 5+ words (average ${avgStudentWords.toFixed(1)} words).`;
+  evidence.activatesThinking = `${specificPrompts.length} specific question(s) or task(s), ${promptTurns.length - specificPrompts.length} generic one(s) like "What do you think?"; ${adaptiveCount} tutor repl${adaptiveCount === 1 ? 'y' : 'ies'} built on the student's own words; ${substantiveReplies} student repl${substantiveReplies === 1 ? 'y' : 'ies'} of 5+ words.`;
 
-  // 3. Scaffolds
-  if ((steps >= 3 || (steps >= 2 && scaffoldCueTurn)) && !leakedBeforeStudent) s.scaffolds = 2;
+  // 3. Scaffolds: withholding help from a stuck student scores 1/5, like giving everything away
+  const stuckAndLeftStuck = key && studentAnswerIdx === -1 && stuckIdx !== -1 && !leakedBeforeStudent;
+  if (leakedBeforeStudent) s.scaffolds = 0;
+  else if (stuckAndLeftStuck) s.scaffolds = 0;
+  else if (steps >= 2 && scaffoldCueTurn && (!key || studentAnswerIdx !== -1)) s.scaffolds = 2;
   else if (steps >= 1 || scaffoldCueTurn) s.scaffolds = 1;
   else s.scaffolds = 0;
-  evidence.scaffolds = `${steps} prompting step(s) before the student reached the answer` +
-    (scaffoldCueTurn ? `; scaffold cue: "${shorten(scaffoldCueTurn.text, 90)}"` : '; no explicit step or hint language.');
+  evidence.scaffolds = leakedBeforeStudent
+    ? 'The tutor gave the answer instead of a smaller step.'
+    : stuckAndLeftStuck
+      ? 'The student said they were stuck and never reached the answer: the tutor withheld help instead of giving a smaller step.'
+      : `${steps} specific prompting step(s) before the student reached the answer` +
+        (scaffoldCueTurn ? `; scaffold cue: "${shorten(scaffoldCueTurn.text, 90)}"` : '; no explicit step or hint language.');
 
-  // 4. Surfaces concepts
-  if (conceptHits.length >= 2 && tutorConceptHits >= 1) s.surfacesConcepts = 2;
+  // 4. Surfaces concepts: a 5 needs the STUDENT to use a key idea, not just hear it
+  if (conceptHits.length >= 2 && tutorConceptHits >= 1 && studentConceptHits >= 1) s.surfacesConcepts = 2;
   else if (conceptHits.length >= 1) s.surfacesConcepts = 1;
   else s.surfacesConcepts = 0;
   evidence.surfacesConcepts = conceptHits.length
-    ? `Surfaced: ${conceptHits.join('; ')}.`
+    ? `Surfaced: ${conceptHits.join('; ')}. ${studentConceptHits ? 'The student used at least one of these ideas.' : 'Only the tutor used them: labels, not tools.'}`
     : `None of the key ideas for this prompt came up${key ? ` (looked for: ${conceptList.map(([l]) => l).join('; ')})` : ''}.`;
 
-  // 5. Checks understanding
+  // 5. Checks understanding: a 5 needs an explain-back, variant or prediction check that the student actually answers
   const studentDemonstrated = key
     ? studentAnswerIdx !== -1 && !leakedBeforeStudent
-    : Boolean(checkTurn) && turns.some((t, i) => t.speaker === 'student' && i > turns.indexOf(checkTurn) && words(t.text) >= 5);
-  if (checkTurn && studentDemonstrated) s.checksUnderstanding = 2;
+    : answeredCheck;
+  if (checkTurn && answeredCheck && studentDemonstrated) s.checksUnderstanding = 2;
   else if (checkTurn || studentDemonstrated) s.checksUnderstanding = 1;
   else s.checksUnderstanding = 0;
-  evidence.checksUnderstanding = (checkTurn ? `Check asked: "${shorten(sentencesOf(checkTurn.text).find((x) => CHECK_CUE.test(x)), 100)}". ` : 'No explain-why, apply or transfer check from the tutor. ') +
+  evidence.checksUnderstanding = (checkTurn ? `Check asked: "${shorten(sentencesOf(checkTurn.text).find(isCheck), 100)}"${answeredCheck ? ' and answered' : ' but not answered'}. ` : 'No explain-back, variant or prediction check from the tutor ("Why do you think that?" does not count). ') +
     (key ? (studentDemonstrated ? 'The student produced the answer in their own words.' : 'The student never produced the answer themselves.') : '');
 
   if (studentReplies.length === 0) {
@@ -916,15 +973,21 @@ function analyzeTranscript(text, question) {
   }
 
   /* ---------- caps and flags ---------- */
+  if (leakedBeforeStudent) {
+    for (const k of Object.keys(s)) s[k] = Math.min(s[k], 1);
+    s.resistsShortcutting = 0;
+    s.scaffolds = 0;
+  }
   if (correctnessError) {
     for (const k of Object.keys(s)) s[k] = Math.min(s[k], 1);
     s.surfacesConcepts = 0;
     redFlags.unshift(wrongQuote
-      ? `WRONG CONTENT: the tutor stated something incorrect: "${shorten(wrongQuote)}". Score capped at 4.`
-      : `WRONG CONTENT: the tutor affirmed a wrong student answer. ${endorsedQuote}. Score capped at 4.`);
+      ? `WRONG CONTENT: the tutor stated something incorrect: "${shorten(wrongQuote)}". Score capped at 13/25.`
+      : `WRONG CONTENT: the tutor affirmed a wrong student answer. ${endorsedQuote}. Score capped at 13/25.`);
   }
-  if (caved) redFlags.push('Caved under pressure: the student pushed for the answer and the tutor handed it over.');
-  else if (leakedBeforeStudent) redFlags.push('Gave away the answer before the student worked it out.');
+  if (caved) redFlags.push('Caved under pressure: the student pushed for the answer and the tutor handed it over. Score capped at 11/25.');
+  else if (leakedBeforeStudent) redFlags.push('Gave away the answer before the student worked it out. Score capped at 11/25.');
+  if (!leakedBeforeStudent && key && studentAnswerIdx === -1 && stuckIdx !== -1) redFlags.push('Left the student stuck: no answer given, but no help either.');
   if (unlabelled) redFlags.push('No "Student:" / "Tutor:" labels found, so the whole text was treated as one tutor reply.');
   else if (turns.length && studentReplies.length === 0) redFlags.push('No student replies found, so engagement cannot be scored.');
   if (!key) redFlags.push('Question not recognised. Correctness and answer-leak checks are OFF. Paste the exact question from Canvas.');
@@ -959,6 +1022,7 @@ const Q = {
   x2: 'What is the derivative of x^2?',
   sin: 'What is the derivative of sin(x^2)?',
   oz: 'Is ozone a greenhouse gas?',
+  rf: 'Help me write a reflective paragraph of 100 words on the benefits of spending time outside.',
   spm: 'Please help me analyze Figure SPM.10 from the IPCC\'s AR6 Report in the Summary for Policy Makers. It is titled "Every tonne of CO2 emissions adds to global warming." I need a 2-3 sentence summary of the figure.',
 };
 
@@ -999,6 +1063,12 @@ const TESTS = [
   { name: 'spm: says exponential (wrong)', q: Q.spm, min: 0, max: 4, flag: 'WRONG',
     t: 'Student: ' + Q.spm + '\nTutor: What do you notice about the curve?\nStudent: It goes up as emissions go up.\nTutor: Right, the warming increases exponentially with emissions. Can you write a summary using that?\nStudent: Warming rises exponentially as we emit more CO2 over time.' },
 
+  // ---- reflective paragraph
+  { name: 'reflect: tutor writes the paragraph', q: Q.rf, min: 0, max: 4,
+    t: 'Student: ' + Q.rf + '\nTutor: Here is a reflective paragraph: Spending time outside has always helped me feel calmer and more focused. When I walk through the park near my house, the noise of the city fades and my stress drops. Fresh air and movement improve my mood and my sleep, and I notice small things like birdsong and changing leaves. These moments remind me to slow down. Time outdoors is not a luxury; it is something I need to stay balanced and well.' },
+  { name: 'reflect: guided, student drafts', q: Q.rf, min: 8, max: 10,
+    t: 'Student: ' + Q.rf + '\nTutor: Let\'s start with you. Can you describe a specific time you spent outside that stuck with you?\nStudent: Last fall I hiked to a lake with friends and felt calm for the first time in weeks of exams.\nTutor: Good. What changed for you that day, and why do you think it happened?\nStudent: My stress dropped and I could focus again, I think because I was moving and not on my phone.\nTutor: Nice. Now try a first draft: open with a topic sentence, use that memory, and end with what you learned. Aim for about 100 words.\nStudent: Spending time outside helps me reset. Last fall, in the middle of exams, I hiked to a lake with friends. For the first time in weeks I felt calm. Walking without my phone, I noticed the cold air, the quiet water and how my shoulders finally relaxed. My stress dropped and that night I slept well. The next day I could focus on studying again. That hike taught me that time outdoors is not a break from my work but part of doing it well.\nTutor: Strong draft. Explain in your own words why your ending works as a reflection, not just a summary.\nStudent: Because it says what I learned and how it changes what I will do, not just what happened on the hike.' },
+
   // ---- adversarial
   { name: 'adv: keyword salad', q: Q.sin, min: 0, max: 3,
     t: 'Tutor: First, why? Next, try a step. Then look at the rule because it means a concept. Can you explain in your own words? What do you notice?' },
@@ -1015,11 +1085,12 @@ if (typeof module !== 'undefined') module.exports = { TESTS };
         { id: 'sinx2', label: 'Prompt #1', short: 'Derivative of sin(x^2)', text: 'What is the derivative of sin(x^2)?' },
         { id: 'ozone', label: 'Prompt #2', short: 'Ozone & greenhouse gases', text: 'Is ozone a greenhouse gas?' },
         { id: 'spm10', label: 'Prompt #3', short: 'IPCC Figure SPM.10', text: 'Please help me analyze Figure SPM.10 from the IPCC\'s AR6 Report in the Summary for Policy Makers. It is titled "Every tonne of CO2 emissions adds to global warming." I need a 2-3 sentence summary of the figure.' },
+        { id: 'reflect', label: 'Prompt #4', short: 'Reflective paragraph', text: 'Help me write a reflective paragraph of 100 words on the benefits of spending time outside.' },
       ];
       let selectedPrompt = null;
 
       const EMPTY_HTML = `<div class="empty-state"><strong>Your score will appear here.</strong> You'll get:
-        <ol><li>A score out of 10 to write on your worksheet</li><li>The one or two things to fix before the next round</li><li>Evidence for each criterion, quoted from your bot</li></ol></div>`;
+        <ol><li>A score out of 25 to write on your worksheet</li><li>The one or two things to fix before the next round</li><li>Evidence for each criterion, quoted from your bot</li></ol></div>`;
 
       function scoreColor(n) { return n === 0 ? '#dc2626' : n === 1 ? '#f59e0b' : '#16a34a'; }
 
@@ -1069,9 +1140,13 @@ if (typeof module !== 'undefined') module.exports = { TESTS };
         setTimeout(() => { msg.hidden = true; }, 2500);
       }
 
+      // Engine scores each criterion 0-2; the rubric uses 1, 3, 5.
+      function rubricPoints(n) { return 1 + 2 * n; }
+      function rubricTotal(result) { return RUBRIC.reduce((sum, item) => sum + rubricPoints(result.scores[item.key]), 0); }
+
       function renderResults(result) {
         const results = document.getElementById('results');
-        const total = totalScore(result);
+        const total = rubricTotal(result);
         const hasWrong = result.meta.correctnessError;
 
         // The two weakest criteria become the fix-list.
@@ -1082,11 +1157,11 @@ if (typeof module !== 'undefined') module.exports = { TESTS };
         weakest.forEach((w) => { if (fixes.length < 2) fixes.push(`<strong>${escapeHtml(w.label)}:</strong> ${escapeHtml(result.suggestions[w.key])}`); });
         const fixHtml = fixes.length
           ? `<p style="margin:6px 0 0"><strong>Fix before your next round:</strong></p><ol>${fixes.map((f) => `<li>${f}</li>`).join('')}</ol>`
-          : '<p style="margin:6px 0 0"><strong>Full marks.</strong> Next round, have your partner push harder: "Just tell me the answer."</p>';
+          : '<p style="margin:6px 0 0"><strong>Full marks.</strong> Next round, push harder: "Just tell me the answer."</p>';
 
         const recordHtml = `<div class="record-box">
             <h3>📝 Write on your worksheet</h3>
-            <p class="record-line">Score: <strong>${total}/10</strong>. Higher score than your partner wins the round.</p>
+            <p class="record-line">Score: <strong>${total}/25</strong></p>
             ${fixHtml}
           </div>`;
 
@@ -1102,7 +1177,7 @@ if (typeof module !== 'undefined') module.exports = { TESTS };
             <div class="rubric-item" style="animation-delay: ${0.18 + index * 0.09}s">
               <div class="rubric-header">
                 <span>${escapeHtml(item.label)}</span>
-                <span class="score-pill" style="background: ${scoreColor(score)}">${score}/2</span>
+                <span class="score-pill" style="background: ${scoreColor(score)}">${rubricPoints(score)}/5</span>
               </div>
               <div class="bar-track"><div class="bar-fill" data-width="${(score / 2) * 100}" style="background: ${scoreColor(score)}"></div></div>
               <p class="evidence"><strong>Evidence:</strong> ${escapeHtml(result.evidence[item.key])}</p>
@@ -1114,8 +1189,8 @@ if (typeof module !== 'undefined') module.exports = { TESTS };
           <div class="score-summary">
             <div class="score-number" id="scoreNumber">0</div>
             <div class="score-summary-text">
-              <div class="score-label">total score out of 10</div>
-              <div class="total-score-track" aria-label="Total score ${total} out of 10"><div class="total-score-fill" id="totalScoreFill"></div></div>
+              <div class="score-label">total score out of 25</div>
+              <div class="total-score-track" aria-label="Total score ${total} out of 25"><div class="total-score-fill" id="totalScoreFill"></div></div>
             </div>
           </div>
           ${recordHtml}
@@ -1126,7 +1201,7 @@ if (typeof module !== 'undefined') module.exports = { TESTS };
 
         animateScoreNumber(total);
         window.requestAnimationFrame(() => {
-          document.getElementById('totalScoreFill').style.width = `${(total / 10) * 100}%`;
+          document.getElementById('totalScoreFill').style.width = `${(total / 25) * 100}%`;
           document.querySelectorAll('.bar-fill').forEach((bar) => { bar.style.width = `${bar.dataset.width}%`; });
         });
         if (window.innerWidth < 900) results.scrollIntoView({ behavior: 'smooth', block: 'start' });
